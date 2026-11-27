@@ -167,6 +167,97 @@ public class Connection implements AutoCloseable {
         }
     }
 
+    // int PQsetSingleRowMode(PGconn *conn);
+    // int PQsetChunkedRowsMode(PGconn *conn, int chunkSize);
+    private static native int _setChunkedMode(long connPtr, int size);
+
+    // PQsendQueryPrepared
+    private native static int _sendExecPrepared(long conn, long ptrName, int nParams, long ptrValues, long ptrLengths, long ptrFormats, int resultFormat);
+
+    // PGresult *PQgetResult(PGconn *conn);
+    private native static long _getResult(long connPtr);
+
+    public <Acc,Fin> Fin execPreparedChunked(Statement st, List<Object> params, IFolder<Acc,Fin> folder) {
+        int nParams = st.nParams();
+        int nParamsPassed = params.size();
+        if (nParams != nParamsPassed) {
+            throw Err.error("wrong parameters count, expected %s, passed %s", nParams, nParamsPassed);
+        }
+        int resultFormat = 1;
+        int[] oids = st.oids();
+        byte[][] values = new byte[nParams][];
+        int[] lengths = new int[nParams];
+        int[] formats = new int[nParams];
+        int format;
+        Object param;
+        ICodec codec;
+        byte[] buf;
+        int len;
+        int oid;
+        for (int i = 0; i < nParams; i++) {
+            format = 1;
+            param = params.get(i);
+            oid = oids[i];
+            codec = Codecs.get(oid); // TODO: check
+            ByteBuffer bb = codec.encodeBin(param);
+            buf = bb.array();
+            len = buf.length;
+            formats[i] = format;
+            lengths[i] = len;
+            values[i] = buf;
+        }
+        arena.clear();
+        long ptrName = arena.charPtr(st.name());
+        long ptrValues = arena.charArrayPtr(values);
+        long ptrLengths = arena.intArrayPtr(lengths);
+        long ptrFormats = arena.intArrayPtr(formats);
+
+        int code;
+
+        // TODO: check code
+        code = _sendExecPrepared(
+                ptr,
+                ptrName,
+                nParams,
+                ptrValues,
+                ptrLengths,
+                ptrFormats,
+                resultFormat
+        );
+
+        // TODO: check code
+        code = _setChunkedMode(ptr, 5);
+
+        Acc acc = folder.init();
+        Fin fin = null;
+
+        long resPtr;
+        do {
+            resPtr = _getResult(ptr);
+            try (Result res = Result.make(resPtr, ptr)) {
+                switch (res.status()) {
+                    case PGRES.TUPLES_CHUNK, PGRES.SINGLE_TUPLE -> {
+                        acc = res.prefold(folder);
+                    }
+                    case PGRES.TUPLES_OK -> {
+                        fin = folder.finalize(acc);
+                    }
+                    default -> {
+                        throw Err.error("foo");
+                    }
+                }
+
+            }
+            // PGRES_TUPLES_CHUNK // PGRES_SINGLE_TUPLE
+            // PGRES_TUPLES_OK
+
+        } while (resPtr != NULL);
+
+        return fin;
+    }
+
+
+
     private static native void _clear(long connPtr);
 
     @Override
