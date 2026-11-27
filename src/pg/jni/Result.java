@@ -15,12 +15,12 @@ public class Result implements AutoCloseable, Iterable<Row> {
         NULL = Native.getNull();
     }
 
-    private final long ptr;
+    private final long resPtr;
     private final long connPtr;
     private boolean isClosed;
 
-    private Result(long ptr, long connPtr, boolean isClosed) {
-        this.ptr = ptr;
+    private Result(long resPtr, long connPtr, boolean isClosed) {
+        this.resPtr = resPtr;
         this.connPtr = connPtr;
         this.isClosed = isClosed;
     }
@@ -34,47 +34,47 @@ public class Result implements AutoCloseable, Iterable<Row> {
 
     private static native int _status(long result);
     public int status() {
-        return _status(ptr);
+        return _status(resPtr);
     }
 
     private static native int _nParams(long result);
     public int nParams() {
-        return _nParams(ptr);
+        return _nParams(resPtr);
     }
 
     private static native int _paramType(long result, int n);
     public int paramType(int n) {
-        return _paramType(ptr, n);
+        return _paramType(resPtr, n);
     }
 
     private static native String _colName(long result, int col);
     public String colName(int col) {
-        return _colName(ptr, col);
+        return _colName(resPtr, col);
     }
 
     private static native int _colType(long result, int col);
     public int colType(int col) {
-        return _colType(ptr, col);
+        return _colType(resPtr, col);
     }
 
     private static native int _colFormat(long result, int col);
     public int colFormat(int col) {
-        return _colFormat(ptr, col);
+        return _colFormat(resPtr, col);
     }
 
     private static native int _colCount(long result);
     public int colCount() {
-        return _colCount(ptr);
+        return _colCount(resPtr);
     }
 
     private static native int _rowCount(long result);
     public int rowCount() {
-        return _rowCount(ptr);
+        return _rowCount(resPtr);
     }
 
     private static native int _isNull(long result, int row, int col);
     public int isNull(int row, int col) {
-        return _isNull(ptr, row, col);
+        return _isNull(resPtr, row, col);
     }
 
     public Result checkStatus(int statusOK) {
@@ -114,10 +114,10 @@ public class Result implements AutoCloseable, Iterable<Row> {
             throw Err.error("unsupported postgres type: %s", type);
         }
         if (format == 0) {
-            String str = _getValueStr(ptr, row, col);
+            String str = _getValueStr(resPtr, row, col);
             return codec.decodeTxt(str);
         } else {
-            byte[] buf = _getValueBuf(ptr, row, col);
+            byte[] buf = _getValueBuf(resPtr, row, col);
             ByteBuffer bb = ByteBuffer.wrap(buf);
             return codec.decodeBin(bb);
         }
@@ -128,7 +128,7 @@ public class Result implements AutoCloseable, Iterable<Row> {
     public void close() {
         if (!isClosed) {
             isClosed = true;
-            _clear(ptr);
+            _clear(resPtr);
         }
     }
 

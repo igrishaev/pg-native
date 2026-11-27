@@ -19,11 +19,11 @@ public class Connection implements AutoCloseable {
     }
 
     private final Arena arena;
-    private final long ptr;
+    private final long connPtr;
     private boolean isClosed;
 
-    private Connection(long ptr, Arena arena, boolean isClosed) {
-        this.ptr = ptr;
+    private Connection(long connPtr, Arena arena, boolean isClosed) {
+        this.connPtr = connPtr;
         this.arena = arena;
         this.isClosed = isClosed;
     }
@@ -32,12 +32,12 @@ public class Connection implements AutoCloseable {
 
     private static native int _status(long connPtr);
     public int status() {
-        return _status(ptr);
+        return _status(connPtr);
     }
 
     protected static native String _errorMessage(long connPtr);
     public String errorMessage() {
-        return _errorMessage(ptr);
+        return _errorMessage(connPtr);
     }
 
     public static Connection make(String connInfo) {
@@ -58,7 +58,7 @@ public class Connection implements AutoCloseable {
 
     public static native void _reset(long connPtr);
     public void reset() {
-        _reset(ptr);
+        _reset(connPtr);
     }
 
     private static native long _exec(long conn, long cmd);
@@ -71,8 +71,8 @@ public class Connection implements AutoCloseable {
     public <Acc,Fin> Fin exec(String sql, IFolder<Acc,Fin> folder) {
         arena.clear();
         long sqlPtr = arena.charPtr(sql);
-        long resPtr = _exec(ptr, sqlPtr);
-        try (Result res = Result.make(resPtr, ptr)) {
+        long resPtr = _exec(connPtr, sqlPtr);
+        try (Result res = Result.make(resPtr, connPtr)) {
             res.checkStatus(PGRES.TUPLES_OK);
             return res.fold(folder);
         }
@@ -87,15 +87,15 @@ public class Connection implements AutoCloseable {
         long ptrName = arena.charPtr(name);
         long ptrSql = arena.charPtr(sql);
 
-        resPtr = _prepare(ptr, ptrName, ptrSql, 0, NULL);
-        try (Result r = Result.make(resPtr, ptr)) {
+        resPtr = _prepare(connPtr, ptrName, ptrSql, 0, NULL);
+        try (Result r = Result.make(resPtr, connPtr)) {
             r.checkStatus(PGRES.COMMAND_OK);
         }
 
         int nParams;
         int[] oids;
-        resPtr = _describePrepared(ptr, ptrName);
-        try (Result r = Result.make(resPtr, ptr)) {
+        resPtr = _describePrepared(connPtr, ptrName);
+        try (Result r = Result.make(resPtr, connPtr)) {
             r.checkStatus(PGRES.COMMAND_OK);
             nParams = r.nParams();
             oids = new int[nParams];
@@ -104,7 +104,7 @@ public class Connection implements AutoCloseable {
             }
         }
 
-        return new Statement(ptr, name, sql, nParams, oids, arena);
+        return new Statement(connPtr, name, sql, nParams, oids, arena);
     }
 
     private native static long _execPrepared(long conn, long ptrName, int nParams, long ptrValues, long ptrLengths, long ptrFormats, int resultFormat);
@@ -153,7 +153,7 @@ public class Connection implements AutoCloseable {
         long ptrLengths = arena.intArrayPtr(lengths);
         long ptrFormats = arena.intArrayPtr(formats);
         long resPtr = _execPrepared(
-                ptr,
+                connPtr,
                 ptrName,
                 nParams,
                 ptrValues,
@@ -161,7 +161,7 @@ public class Connection implements AutoCloseable {
                 ptrFormats,
                 resultFormat
         );
-        try (Result res = Result.make(resPtr, ptr)) {
+        try (Result res = Result.make(resPtr, connPtr)) {
             res.checkStatus(PGRES.TUPLES_OK);
             return res.fold(folder);
         }
@@ -216,7 +216,7 @@ public class Connection implements AutoCloseable {
 
         // TODO: check code
         code = _sendExecPrepared(
-                ptr,
+                connPtr,
                 ptrName,
                 nParams,
                 ptrValues,
@@ -226,15 +226,15 @@ public class Connection implements AutoCloseable {
         );
 
         // TODO: check code
-        code = _setChunkedMode(ptr, 5);
+        code = _setChunkedMode(connPtr, 5);
 
         Acc acc = folder.init();
         Fin fin = null;
 
         long resPtr;
         do {
-            resPtr = _getResult(ptr);
-            try (Result res = Result.make(resPtr, ptr)) {
+            resPtr = _getResult(connPtr);
+            try (Result res = Result.make(resPtr, connPtr)) {
                 switch (res.status()) {
                     case PGRES.TUPLES_CHUNK, PGRES.SINGLE_TUPLE -> {
                         acc = res.prefold(folder);
@@ -264,7 +264,7 @@ public class Connection implements AutoCloseable {
     public void close() {
         if (!isClosed) {
             isClosed = true;
-            _clear(ptr);
+            _clear(connPtr);
         }
     }
 }
