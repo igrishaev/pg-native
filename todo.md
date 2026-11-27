@@ -8,3 +8,4 @@ benchmark
 toString methods
 folding with pagination
 Row methods: all values, all columns
+add TryLock
