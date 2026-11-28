@@ -1,5 +1,7 @@
 package pg.jni.codec;
 
+import pg.jni.OID;
+
 import java.util.HashMap;
 import java.util.Map;
 
@@ -13,8 +15,8 @@ public class Codecs {
 
     static {
         codecs = new HashMap<>();
-        codecs.put(16, new BOOL());
-        codecs.put(23, new INT4());
-        codecs.put(25, new TEXT());
+        codecs.put(OID.BOOL, new BOOL());
+        codecs.put(OID.INT4, new INT4());
+        codecs.put(OID.TEXT, new TEXT());
     }
 }
