@@ -78,23 +78,23 @@ public class Connection implements AutoCloseable {
         }
     }
 
-    private native static long _prepare(long conn, long ptrName, long ptrSql, int nParams, long ptrOids);
-    private native static long _describePrepared(long conn, long ptrName);
+    private native static long _prepare(long conn, long ptrStmt, long ptrSql, int nParams, long ptrOids);
+    private native static long _describePrepared(long conn, long ptrStmt);
 
     public Statement prepare(String name, String sql) {
         long resPtr;
         arena.clear();
-        long ptrName = arena.charPtr(name);
+        long ptrStmt = arena.charPtr(name);
         long ptrSql = arena.charPtr(sql);
 
-        resPtr = _prepare(connPtr, ptrName, ptrSql, 0, NULL);
+        resPtr = _prepare(connPtr, ptrStmt, ptrSql, 0, NULL);
         try (Result r = Result.make(resPtr, connPtr)) {
             r.checkStatus(PGRES.COMMAND_OK);
         }
 
         int nParams;
         int[] oids;
-        resPtr = _describePrepared(connPtr, ptrName);
+        resPtr = _describePrepared(connPtr, ptrStmt);
         try (Result r = Result.make(resPtr, connPtr)) {
             r.checkStatus(PGRES.COMMAND_OK);
             nParams = r.nParams();
@@ -107,18 +107,21 @@ public class Connection implements AutoCloseable {
         return new Statement(connPtr, name, sql, nParams, oids, arena);
     }
 
-    private native static long _execPrepared(long conn, long ptrName, int nParams, long ptrValues, long ptrLengths, long ptrFormats, int resultFormat);
+    private native static long _execPrepared(long conn, long ptrStmt, int nParams, long ptrValues, long ptrLengths, long ptrFormats, int resultFormat);
 
     @SuppressWarnings("unused")
     public FoldDefault.Acc execPrepared(Statement st) {
         return execPrepared(st, List.of(), FoldDefault.INSTANCE);
     }
 
+    @SuppressWarnings("unused")
     public FoldDefault.Acc execPrepared(Statement st, List<Object> params) {
         return execPrepared(st, params, FoldDefault.INSTANCE);
     }
+    
+    private record ExecParams(long ptrStmt, int nParams, long ptrValues, long ptrLengths, long ptrFormats, int resultFormat) {}
 
-    public <Acc,Fin> Fin execPrepared(Statement st, List<Object> params, IFolder<Acc,Fin> folder) {
+    private ExecParams getExecParams(Statement st, List<Object> params) {
         int nParams = st.nParams();
         int nParamsPassed = params.size();
         if (nParams != nParamsPassed) {
@@ -148,18 +151,24 @@ public class Connection implements AutoCloseable {
             values[i] = buf;
         }
         arena.clear();
-        long ptrName = arena.charPtr(st.name());
+        long ptrStmt = arena.charPtr(st.name());
         long ptrValues = arena.charArrayPtr(values);
         long ptrLengths = arena.intArrayPtr(lengths);
         long ptrFormats = arena.intArrayPtr(formats);
+        
+        return new ExecParams(ptrStmt, nParams, ptrValues, ptrLengths, ptrFormats, resultFormat);
+    }
+
+    public <Acc,Fin> Fin execPrepared(Statement st, List<Object> params, IFolder<Acc,Fin> folder) {
+        ExecParams ep = getExecParams(st, params);
         long resPtr = _execPrepared(
                 connPtr,
-                ptrName,
-                nParams,
-                ptrValues,
-                ptrLengths,
-                ptrFormats,
-                resultFormat
+                ep.ptrStmt,
+                ep.nParams,
+                ep.ptrValues,
+                ep.ptrLengths,
+                ep.ptrFormats,
+                ep.resultFormat
         );
         try (Result res = Result.make(resPtr, connPtr)) {
             res.checkStatus(PGRES.TUPLES_OK);
@@ -168,55 +177,24 @@ public class Connection implements AutoCloseable {
     }
 
     private static native int _setChunkedMode(long connPtr, int size);
-    private native static int _sendExecPrepared(long connPtr, long ptrName, int nParams, long ptrValues, long ptrLengths, long ptrFormats, int resultFormat);
+    private native static int _sendExecPrepared(long connPtr, long ptrStmt, int nParams, long ptrValues, long ptrLengths, long ptrFormats, int resultFormat);
     private native static long _getResult(long connPtr);
 
-    public <Acc,Fin> Fin execPreparedChunked(Statement st, List<Object> params, IFolder<Acc,Fin> folder) {
-        int nParams = st.nParams();
-        int nParamsPassed = params.size();
-        if (nParams != nParamsPassed) {
-            throw Err.error("wrong parameters count, expected %s, passed %s", nParams, nParamsPassed);
-        }
-        int resultFormat = 1;
-        int[] oids = st.oids();
-        byte[][] values = new byte[nParams][];
-        int[] lengths = new int[nParams];
-        int[] formats = new int[nParams];
-        int format;
-        Object param;
-        ICodec codec;
-        byte[] buf;
-        int len;
-        int oid;
-        for (int i = 0; i < nParams; i++) {
-            format = 1;
-            param = params.get(i);
-            oid = oids[i];
-            codec = Codecs.get(oid); // TODO: check
-            ByteBuffer bb = codec.encodeBin(param);
-            buf = bb.array();
-            len = buf.length;
-            formats[i] = format;
-            lengths[i] = len;
-            values[i] = buf;
-        }
-        arena.clear();
-        long ptrName = arena.charPtr(st.name());
-        long ptrValues = arena.charArrayPtr(values);
-        long ptrLengths = arena.intArrayPtr(lengths);
-        long ptrFormats = arena.intArrayPtr(formats);
+    public <Acc,Fin> Fin execPreparedChunked(Statement st, List<Object> params, IFolder<Acc,Fin> folder, int chunkSize) {
+
+        ExecParams ep = getExecParams(st, params);
 
         int code;
 
         // TODO: check code (== 1)
         code = _sendExecPrepared(
                 connPtr,
-                ptrName,
-                nParams,
-                ptrValues,
-                ptrLengths,
-                ptrFormats,
-                resultFormat
+                ep.ptrStmt,
+                ep.nParams,
+                ep.ptrValues,
+                ep.ptrLengths,
+                ep.ptrFormats,
+                ep.resultFormat
         );
         System.out.println(code);
 
@@ -227,29 +205,33 @@ public class Connection implements AutoCloseable {
         Acc acc = folder.init();
         Fin fin = null;
 
+        Throwable e = null;
         long resPtr;
         while (true) {
             resPtr = _getResult(connPtr);
-            System.out.println(resPtr);
             if (resPtr == NULL) {
                 break;
             }
             try (Result res = Result.make(resPtr, connPtr)) {
-                switch (res.status()) {
-                    case PGRES.TUPLES_CHUNK, PGRES.SINGLE_TUPLE -> {
-                        for (Row row: res) {
-                            acc = folder.append(acc, row);
+                try {
+                    switch (res.status()) {
+                        case PGRES.TUPLES_CHUNK, PGRES.SINGLE_TUPLE -> {
+                            for (Row row: res) {
+                                acc = folder.append(acc, row);
+                            }
                         }
+                        case PGRES.TUPLES_OK -> {
+                            fin = folder.finalize(acc);
+                        }
+                        default -> throw Err.error("foo");
                     }
-                    case PGRES.TUPLES_OK -> {
-                        fin = folder.finalize(acc);
-                    }
-                    default -> {
-                        throw Err.error("foo");
-                    }
+                } catch (Throwable t) {
+                    e = t;
                 }
-
             }
+        }
+        if (e != null) {
+            throw new RuntimeException("foo", e); // TODO
         }
         return fin;
     }
