@@ -15,16 +15,16 @@ public class Arena {
 
     private ByteBuffer bb;
     private int size;
-    private long ptr;
+    private long bbPtr;
 
     private static final int SIZE_GROW = 1014;
     private static final int SIZE_LONG = 8;
     private static final int SIZE_INT = 4;
 
-    private Arena(ByteBuffer bb, int size, long ptr) {
+    private Arena(ByteBuffer bb, int size, long bbPtr) {
         this.bb = bb;
         this.size = size;
-        this.ptr = ptr;
+        this.bbPtr = bbPtr;
     }
 
     private static native long bbAddress(ByteBuffer bb);
@@ -32,11 +32,11 @@ public class Arena {
     public static Arena make(int size) {
         final ByteBuffer bb = ByteBuffer.allocateDirect(size);
         bb.order(ByteOrder.nativeOrder());
-        final long ptr = bbAddress(bb);
-        if (ptr == NULL) {
+        final long bbPtr = bbAddress(bb);
+        if (bbPtr == NULL) {
             throw Err.error("failed to allocate arena, size: %s", size);
         }
-        return new Arena(bb, size, ptr);
+        return new Arena(bb, size, bbPtr);
     }
 
     private void maybeReallocate(int delta) {
@@ -54,7 +54,7 @@ public class Arena {
         bbNew.put(bb);
         this.bb = bbNew;
         this.size = sizeNew;
-        this.ptr = ptrNew;
+        this.bbPtr = ptrNew;
     }
 
     // setters
@@ -68,7 +68,7 @@ public class Arena {
         for (long l: values) {
             bb.putLong(l);
         }
-        return ptr + pos;
+        return bbPtr + pos;
     }
 
     public long intArrayPtr(final int[] values) {
@@ -80,7 +80,7 @@ public class Arena {
         for (int i: values) {
             bb.putInt(i);
         }
-        return ptr + pos;
+        return bbPtr + pos;
     }
 
     public long charPtr(String s) {
@@ -99,7 +99,7 @@ public class Arena {
         maybeReallocate(buf.length + 1);
         bb.put(buf);
         bb.put((byte) 0);
-        return ptr + pos;
+        return bbPtr + pos;
     }
 
     public long charArrayPtr(final String[] arr) {
@@ -134,10 +134,12 @@ public class Arena {
         return bb.getLong(i);
     }
 
+    @SuppressWarnings("unused")
     public void get(byte[] buf) {
         bb.get(buf);
     }
 
+    @SuppressWarnings("unused")
     public String getCString() {
         int pos = bb.position();
         if (bb.get(pos) == 0) {
@@ -173,6 +175,7 @@ public class Arena {
         return this;
     }
 
+    @SuppressWarnings("unused")
     public ByteBuffer slice(int len) {
         return bb.slice(bb.position(), len);
     }
@@ -193,7 +196,7 @@ public class Arena {
         var a = Arena.make(64);
         String[] arr = new String[]{"foo", "bar"};
         var ptr = a.charArrayPtr(arr);
-        System.out.println(a.ptr);
+        System.out.println(a.bbPtr);
         System.out.println(ptr);
         System.out.println(a.getLong(8));
         System.out.println(a.getLong(8+8));

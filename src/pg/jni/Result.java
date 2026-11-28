@@ -86,20 +86,13 @@ public class Result implements AutoCloseable, Iterable<Row> {
         return this;
     }
 
-    public <Acc,Fin> Acc prefold(IFolder<Acc,Fin> folder) {
+    public <Acc,Fin> Fin fold(IFolder<Acc,Fin> folder) {
         Acc acc = folder.init();
         for (Row row: this) {
             acc = folder.append(acc, row);
         }
-        return acc;
-    }
-
-    public <Acc,Fin> Fin fold(IFolder<Acc,Fin> folder) {
-        Acc acc = prefold(folder);
         return folder.finalize(acc);
     }
-
-
 
     private static native String _getValueStr(long result, int row, int col);
     private static native byte[] _getValueBuf(long result, int row, int col);

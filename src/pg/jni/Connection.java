@@ -167,14 +167,8 @@ public class Connection implements AutoCloseable {
         }
     }
 
-    // int PQsetSingleRowMode(PGconn *conn);
-    // int PQsetChunkedRowsMode(PGconn *conn, int chunkSize);
     private static native int _setChunkedMode(long connPtr, int size);
-
-    // PQsendQueryPrepared
-    private native static int _sendExecPrepared(long conn, long ptrName, int nParams, long ptrValues, long ptrLengths, long ptrFormats, int resultFormat);
-
-    // PGresult *PQgetResult(PGconn *conn);
+    private native static int _sendExecPrepared(long connPtr, long ptrName, int nParams, long ptrValues, long ptrLengths, long ptrFormats, int resultFormat);
     private native static long _getResult(long connPtr);
 
     public <Acc,Fin> Fin execPreparedChunked(Statement st, List<Object> params, IFolder<Acc,Fin> folder) {
@@ -214,7 +208,7 @@ public class Connection implements AutoCloseable {
 
         int code;
 
-        // TODO: check code
+        // TODO: check code (== 1)
         code = _sendExecPrepared(
                 connPtr,
                 ptrName,
@@ -224,20 +218,28 @@ public class Connection implements AutoCloseable {
                 ptrFormats,
                 resultFormat
         );
+        System.out.println(code);
 
-        // TODO: check code
+        // TODO: check code (== 1)
         code = _setChunkedMode(connPtr, 5);
+        System.out.println(code);
 
         Acc acc = folder.init();
         Fin fin = null;
 
         long resPtr;
-        do {
+        while (true) {
             resPtr = _getResult(connPtr);
+            System.out.println(resPtr);
+            if (resPtr == NULL) {
+                break;
+            }
             try (Result res = Result.make(resPtr, connPtr)) {
                 switch (res.status()) {
                     case PGRES.TUPLES_CHUNK, PGRES.SINGLE_TUPLE -> {
-                        acc = res.prefold(folder);
+                        for (Row row: res) {
+                            acc = folder.append(acc, row);
+                        }
                     }
                     case PGRES.TUPLES_OK -> {
                         fin = folder.finalize(acc);
@@ -248,15 +250,9 @@ public class Connection implements AutoCloseable {
                 }
 
             }
-            // PGRES_TUPLES_CHUNK // PGRES_SINGLE_TUPLE
-            // PGRES_TUPLES_OK
-
-        } while (resPtr != NULL);
-
+        }
         return fin;
     }
-
-
 
     private static native void _clear(long connPtr);
 

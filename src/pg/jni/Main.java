@@ -17,7 +17,7 @@ public class Main {
 //            System.out.println(res.getValue(0, 0));
 //        }
         try (Connection conn = Connection.make(connStr);
-             Statement st = conn.prepare("a1", "select x, $1::int4 as p from generate_series(1, 9) as seq(x)");
+             Statement st = conn.prepare("a1", "select x, $1::int4 as p from generate_series(1, 99) as seq(x)");
         ) {
 //            System.out.println(conn);
 //            System.out.println(st);
@@ -25,7 +25,7 @@ public class Main {
 //            System.out.println(res.getValue(0, 0));
 
             System.out.println(conn.exec("select 1 as foo"));
-            System.out.println(conn.execPrepared(st, List.of(99)));
+            System.out.println(conn.execPreparedChunked(st, List.of(99), FoldDefault.INSTANCE));
 
 //            System.out.println(res.getValue(0, 0));
         }

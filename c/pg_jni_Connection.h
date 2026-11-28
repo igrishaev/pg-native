@@ -73,6 +73,30 @@ JNIEXPORT jlong JNICALL Java_pg_jni_Connection__1execPrepared
 
 /*
  * Class:     pg_jni_Connection
+ * Method:    _setChunkedMode
+ * Signature: (JI)I
+ */
+JNIEXPORT jint JNICALL Java_pg_jni_Connection__1setChunkedMode
+  (JNIEnv *, jclass, jlong, jint);
+
+/*
+ * Class:     pg_jni_Connection
+ * Method:    _sendExecPrepared
+ * Signature: (JJIJJJI)I
+ */
+JNIEXPORT jint JNICALL Java_pg_jni_Connection__1sendExecPrepared
+  (JNIEnv *, jclass, jlong, jlong, jint, jlong, jlong, jlong, jint);
+
+/*
+ * Class:     pg_jni_Connection
+ * Method:    _getResult
+ * Signature: (J)J
+ */
+JNIEXPORT jlong JNICALL Java_pg_jni_Connection__1getResult
+  (JNIEnv *, jclass, jlong);
+
+/*
+ * Class:     pg_jni_Connection
  * Method:    _clear
  * Signature: (J)V
  */

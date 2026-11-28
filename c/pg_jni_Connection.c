@@ -74,3 +74,28 @@ JNIEXPORT void JNICALL Java_pg_jni_Connection__1reset
     PGconn *conn = (PGconn *) jconn;
     PQreset(conn);
 }
+
+JNIEXPORT jint JNICALL Java_pg_jni_Connection__1setChunkedMode
+  (JNIEnv *env, jclass jcls, jlong jconn, jint jsize) {
+    PGconn *conn = (PGconn *) jconn;
+    return PQsetChunkedRowsMode(conn, jsize);
+}
+
+JNIEXPORT jint JNICALL Java_pg_jni_Connection__1sendExecPrepared
+  (JNIEnv *env, jclass jcls, jlong jconn, jlong ptrName, jint nParams,
+   jlong ptrValues, jlong ptrLengths, jlong ptrFormats, jint resultFormat) {
+    PGconn *conn = (PGconn *) jconn;
+    return PQsendQueryPrepared(conn,
+                               (char *) ptrName,
+                               nParams,
+                               (char **) ptrValues,
+                               (int *) ptrLengths,
+                               (int *) ptrFormats,
+                               resultFormat);
+}
+
+JNIEXPORT jlong JNICALL Java_pg_jni_Connection__1getResult
+  (JNIEnv *env, jclass jcls, jlong jconn) {
+    PGconn *conn = (PGconn *) jconn;
+    return (jlong) PQgetResult(conn);
+}
