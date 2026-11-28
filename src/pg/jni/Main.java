@@ -25,7 +25,7 @@ public class Main {
 //            System.out.println(res.getValue(0, 0));
 
             System.out.println(conn.exec("select 1 as foo"));
-            System.out.println(conn.execPreparedChunked(st, List.of(99), FoldDefault.INSTANCE));
+            System.out.println(conn.execPreparedChunked(st, List.of(99), FoldDefault.INSTANCE, 10));
 
 //            System.out.println(res.getValue(0, 0));
         }

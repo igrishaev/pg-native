@@ -181,12 +181,8 @@ public class Connection implements AutoCloseable {
     private native static long _getResult(long connPtr);
 
     public <Acc,Fin> Fin execPreparedChunked(Statement st, List<Object> params, IFolder<Acc,Fin> folder, int chunkSize) {
-
         ExecParams ep = getExecParams(st, params);
-
         int code;
-
-        // TODO: check code (== 1)
         code = _sendExecPrepared(
                 connPtr,
                 ep.ptrStmt,
@@ -196,17 +192,23 @@ public class Connection implements AutoCloseable {
                 ep.ptrFormats,
                 ep.resultFormat
         );
-        System.out.println(code);
+        if (code != 1) {
+            String message = errorMessage();
+            throw Err.error("failed to execute a prepared statement: %s, error code: %s, message: %s", st, code, message);
+        }
 
-        // TODO: check code (== 1)
-        code = _setChunkedMode(connPtr, 5);
-        System.out.println(code);
+        code = _setChunkedMode(connPtr, chunkSize);
+        if (code != 1) {
+            String message = errorMessage();
+            throw Err.error("failed to set chunked mode, statement: %s, error code: %s, size: %s, message: %s", st, code, chunkSize, message);
+        }
 
         Acc acc = folder.init();
         Fin fin = null;
 
         Throwable e = null;
         long resPtr;
+        int status;
         while (true) {
             resPtr = _getResult(connPtr);
             if (resPtr == NULL) {
@@ -214,16 +216,15 @@ public class Connection implements AutoCloseable {
             }
             try (Result res = Result.make(resPtr, connPtr)) {
                 try {
-                    switch (res.status()) {
+                    status = res.status();
+                    switch (status) {
                         case PGRES.TUPLES_CHUNK, PGRES.SINGLE_TUPLE -> {
                             for (Row row: res) {
                                 acc = folder.append(acc, row);
                             }
                         }
-                        case PGRES.TUPLES_OK -> {
-                            fin = folder.finalize(acc);
-                        }
-                        default -> throw Err.error("foo");
+                        case PGRES.TUPLES_OK -> fin = folder.finalize(acc);
+                        default -> throw Err.error("wrong result status in chunked mode: %s", status);
                     }
                 } catch (Throwable t) {
                     e = t;
@@ -231,7 +232,7 @@ public class Connection implements AutoCloseable {
             }
         }
         if (e != null) {
-            throw new RuntimeException("foo", e); // TODO
+            throw new RuntimeException(e);
         }
         return fin;
     }
